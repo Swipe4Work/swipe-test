@@ -359,11 +359,29 @@
     return true;
   }
   const sheetFilterCount = () => (S.filters.cats.size ? 1 : 0) + (S.filters.minSal ? 1 : 0) + (S.filters.hours !== null ? 1 : 0);
+  const filtersActive = () => !!(S.filters.q || sheetFilterCount());
+  S.decidedIds = new Set();
+  const deckQueue = () => S.order.filter(id => !S.decidedIds.has(id) && matches(byId[id]));
+  function filterBarHTML(cls = '') {
+    return `<div class="filterbar ${cls}">
+        <label class="fsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="fq" type="search" placeholder="Functie of plaats" autocomplete="off" enterkeyhint="search"></label>
+        <button class="fbtn" id="fBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Filter <span class="badge" id="filterBadge" hidden>0</span></button>
+      </div>`;
+  }
+  function bindFilterBar() {
+    let t; $('#fq').addEventListener('input', e => {
+      S.filters.q = e.target.value.trim(); applyFilters(); clearTimeout(t); t = setTimeout(noteFilter, 700);
+    });
+    $('#fBtn').onclick = filterSheet;
+  }
   function applyFilters() {
+    const c = sheetFilterCount(), b = $('#filterBadge'); if (b) { b.hidden = !c; b.textContent = c; }
+    if (S.variant === 'swipe') { renderDeck(); return; }
     const feed = $('#feed'); if (!feed) return; let n = 0;
     $$('.slide[data-id]', feed).forEach(sl => { const ok = matches(byId[sl.dataset.id]); sl.hidden = !ok; if (ok) n++; });
     $('#noResults').hidden = n > 0;
-    const c = sheetFilterCount(), b = $('#filterBadge'); b.hidden = !c; b.textContent = c;
+    const end = $('.slide[data-end]', feed); if (end) end.hidden = n === 0; // bij 0 resultaten alleen de melding
     feed.scrollTop = 0;
   }
   function noteFilter() {
@@ -404,13 +422,9 @@
 
   function buildFeed() {
     const s = screen('feed');
-    const filterBar = isCompact() ? `<div class="filterbar">
-        <label class="fsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input id="fq" type="search" placeholder="Functie of plaats" autocomplete="off" enterkeyhint="search"></label>
-        <button class="fbtn" id="fBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Filter <span class="badge" id="filterBadge" hidden>0</span></button>
-      </div>
-      <div class="no-results" id="noResults" hidden><strong>Geen vacatures gevonden</strong><p>Pas je zoekopdracht of filters aan.</p><button class="link" data-act="clear-filters">Wis alles</button></div>` : '';
-    s.innerHTML = `<div class="feed${isCompact() ? ' compact' : ''}" id="feed">${filterBar}
+    const noRes = `<div class="no-results" id="noResults" hidden><strong>Geen vacatures gevonden</strong><p>Pas je zoekopdracht of filters aan.</p><button class="link" data-act="clear-filters">Wis alles</button></div>`;
+    s.classList.toggle('has-bar', !isCompact());
+    s.innerHTML = `${isCompact() ? '' : filterBarHTML()}<div class="feed${isCompact() ? ' compact' : ''}" id="feed">${isCompact() ? filterBarHTML() : ''}${noRes}
       ${S.order.map(id => {
         const v = byId[id];
         if (isCompact()) return `<section class="slide" data-id="${id}"><div class="reveal">${I.bookmark} Bewaren</div><div class="card">${compactInner(v)}</div></section>`;
@@ -447,12 +461,7 @@
         progress: p => { const a = Math.max(0, Math.min(1, p)); reveal.style.opacity = a; stamp.style.opacity = a; }
       });
     });
-    if (isCompact()) {
-      let t; $('#fq').addEventListener('input', e => {
-        S.filters.q = e.target.value.trim(); applyFilters(); clearTimeout(t); t = setTimeout(noteFilter, 700);
-      });
-      $('#fBtn').onclick = filterSheet;
-    }
+    bindFilterBar();
     const hideCoach = () => { const c = $('#coach'); c && c.classList.add('gone'); };
     feed.addEventListener('scroll', () => { if (feed.scrollTop > 40) hideCoach(); }, { passive: true });
     setTimeout(hideCoach, 9000);
@@ -590,38 +599,47 @@
    * ===================================================== */
   function buildDeck() {
     const s = screen('deck');
-    s.innerHTML = `<div class="deck" id="deck"></div>
+    s.innerHTML = `${filterBarHTML('abs')}<div class="deck" id="deck"></div>
       <div class="deck-actions">
         <div class="deck-btn"><button class="round round-no" data-act="no" aria-label="Niet geïnteresseerd">${I.xBig}</button>Niet geïnteresseerd</div>
         <div class="deck-btn"><button class="round round-yes" data-act="yes" aria-label="Koffie doen">☕</button>Koffie doen</div>
       </div>`;
+    bindFilterBar();
     s.onclick = e => {
       const b = e.target.closest('[data-act]');
       const top = $('#deck .card:not(.under)');
       if (!b) {
         const c = e.target.closest('#deck .card:not(.under)');
-        if (c && !c.dataset.dragged && !c.dataset.flying) detailsSheet(S.order[S.idx], 'deck');
+        if (c && !c.dataset.dragged && !c.dataset.flying) detailsSheet(S.topId, 'deck');
         return;
       }
       if (b.dataset.act === 'details') detailsSheet(b.dataset.id, 'deck');
       else if (b.dataset.act === 'yes') flyOut(top, 1, () => decide('r'));
       else if (b.dataset.act === 'no') flyOut(top, -1, () => decide('l'));
+      else if (b.dataset.act === 'clear-filters') clearAllFilters();
       else if (b.dataset.act === 'finish') confirmFinish();
     };
     renderDeck();
   }
   function renderDeck() {
     const deck = $('#deck'); deck.innerHTML = '';
-    if (S.idx >= S.order.length) {
-      deck.innerHTML = `<div class="end-card"><h2>Dat waren ze!</h2><p>Je bent aan het einde van de vacatures gekomen.</p><button class="btn" data-act="finish">Klaar</button></div>`;
-      $('.deck-actions').hidden = true; S.reachedEnd = true; log('reached_end'); return;
+    const q = deckQueue(); S.topId = q[0] || null;
+    $('.deck-actions').hidden = !q.length;
+    if (!q.length) {
+      if (filtersActive()) {
+        deck.innerHTML = `<div class="no-results" style="margin:0"><strong>Geen vacatures meer met deze filters</strong><p>Pas je zoekopdracht of filters aan.</p><button class="link" data-act="clear-filters">Wis alles</button></div>`;
+      } else {
+        deck.innerHTML = `<div class="end-card"><h2>Dat waren ze!</h2><p>Je bent aan het einde van de vacatures gekomen.</p><button class="btn" data-act="finish">Klaar</button></div>`;
+        if (!S.reachedEnd) { S.reachedEnd = true; log('reached_end'); }
+      }
+      return;
     }
     const mk = (id, under) => {
       const el = document.createElement('div'); el.className = 'card' + (under ? ' under' : '');
       el.innerHTML = cardInner(byId[id], under ? '' : '<span class="stamp stamp-no">Nee</span><span class="stamp stamp-yes">Koffie ☕</span>'); return el;
     };
-    if (S.order[S.idx + 1]) deck.appendChild(mk(S.order[S.idx + 1], true));
-    const top = mk(S.order[S.idx]); deck.appendChild(top);
+    if (q[1]) deck.appendChild(mk(q[1], true));
+    const top = mk(q[0]); deck.appendChild(top);
     const sy = $('.stamp-yes', top), sn = $('.stamp-no', top);
     makeSwipe(top, {
       rotate: .05, onRight: () => decide('r'), onLeft: () => decide('l'),
@@ -630,11 +648,11 @@
     S.shownAt = performance.now();
   }
   function decide(dir) {
-    const id = S.order[S.idx]; if (!id) return;
-    S.decided.push({ id, dir, ms: Math.round(performance.now() - S.shownAt) });
+    const id = S.topId; if (!id) return;
+    S.decided.push({ id, dir, ms: Math.round(performance.now() - S.shownAt) }); S.decidedIds.add(id);
     log(dir === 'r' ? 'swipe_right' : 'swipe_left', { id });
     if (dir === 'r') { noteApplied(id); vibrate(20); toast('☕ Gesolliciteerd (test)'); }
-    S.idx++; updateDone(); renderDeck();
+    updateDone(); renderDeck();
   }
 
   /* =====================================================

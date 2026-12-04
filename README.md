@@ -8,10 +8,12 @@ De app bevat drie varianten, zodat je ze naast elkaar kunt testen en laten zien:
 | Variant | URL | Wat doet de gebruiker? |
 |---|---|---|
 | **Feed** (nieuw) | `?v=feed` | Scrollt door vacatures, veegt interessante kaarten naar rechts = bewaren. Daarna het tabblad *Mijn lijst*: vergelijken (lijst of tabel, salarisbalken), weghalen, en pas dán bewust solliciteren. |
-| **Compact** (nieuw) | `?v=compact` | Funda/AutoScout-achtige lijst: kaarten met een smalle afbeelding bovenaan en daaronder functie, regio, salaris en uren (geen tekst of skills); ongeveer drie tegelijk in beeld. Bovenaan staat een zoekveld (functie of plaats) en een filter (branche, minimum salaris, uren per week). Vrij scrollen, kaart naar rechts vegen of op het bladwijzer-icoon tikken om te bewaren (de kaart blijft staan, gemarkeerd). Tik op de kaart voor alle details. Verder hetzelfde als Feed (Mijn lijst, vergelijken, solliciteren). |
+| **Compact** (nieuw) | `?v=compact` | Funda/AutoScout-achtige lijst: kaarten met een smalle afbeelding bovenaan en daaronder functie, regio, salaris en uren (geen tekst of skills); ongeveer drie tegelijk in beeld.  Vrij scrollen, kaart naar rechts vegen of op het bladwijzer-icoon tikken om te bewaren (de kaart blijft staan, gemarkeerd). Tik op de kaart voor alle details. Verder hetzelfde als Feed (Mijn lijst, vergelijken, solliciteren). |
 | **Swipe** (huidig) | `?v=swipe` | Links = niet interessant, rechts = "Koffie doen" (direct solliciteren). |
 
 Zonder parameter wordt een variant willekeurig (1/3 kans per variant) toegewezen. Op het startscherm en het eindscherm kun je zelf wisselen. `?debug` toont welke variant je hebt.
+
+**Zoeken en filteren** zit in alle drie de varianten, zodat ze vergelijkbaar blijven: een zoekveld (functie of plaats) en een filter met branche, minimum salaris en uren per week. Er staat bewust nergens een aantal resultaten, anders verraadt dat het totaal en beïnvloedt het de schatting.
 
 ## Testopzet
 
