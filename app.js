@@ -191,7 +191,7 @@
       if (isCompact()) { // vrij scrollen: pijltjes scrollen, → bewaart de bovenste zichtbare vacature
         if (e.key === 'ArrowDown') { e.preventDefault(); feed.scrollBy({ top: 240, behavior: 'smooth' }); }
         if (e.key === 'ArrowUp') { e.preventDefault(); feed.scrollBy({ top: -240, behavior: 'smooth' }); }
-        if (e.key === 'ArrowRight') { const top = feed.getBoundingClientRect().top; const sl = $$('.slide[data-id]', feed).find(x => x.getBoundingClientRect().top >= top - 4); sl && saveSlide(sl, 'key'); }
+        if (e.key === 'ArrowRight') { const top = feed.getBoundingClientRect().top; const sl = $$('.slide[data-id]', feed).find(x => !x.hidden && x.getBoundingClientRect().top >= top + 44); sl && saveSlide(sl, 'key'); }
         return;
       }
       const i = Math.round(feed.scrollTop / feed.clientHeight), slides = $$('.slide', feed);
@@ -345,9 +345,72 @@
         <div class="pills"><span class="pill pill-salary">${esc(v.salary.replace(' (fulltime)', ''))}</span><span class="pill">${esc(v.hours)}</span></div></div>
       <button class="save-btn" data-act="save" data-id="${v.id}" aria-label="Bewaar vacature">${I.bookmark}</button><span class="stamp stamp-yes">Bewaard</span>`;
   }
+  /* ---------- zoeken & filteren (alleen Compact) ---------- */
+  const HOURS_BUCKETS = [['Tot 24 uur', 0, 24], ['24–32 uur', 24, 32], ['32–40 uur', 32, 40]];
+  const SAL_STEPS = [2500, 3000, 3500, 4000];
+  S.filters = { q: '', cats: new Set(), minSal: 0, hours: null }; S.filterChanges = 0; S.filterUsed = false;
+  const hoursRange = v => { const n = (v.hours.match(/\d+/g) || []).map(Number); return n.length ? [Math.min(...n), Math.max(...n)] : [0, 99]; };
+  function matches(v) {
+    const f = S.filters;
+    if (f.q && !(v.title + ' ' + v.loc).toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.cats.size && !f.cats.has(v.cat)) return false;
+    if (f.minSal && (monthly(v) || 0) < f.minSal) return false;
+    if (f.hours !== null) { const [lo, hi] = hoursRange(v), [, a, b] = HOURS_BUCKETS[f.hours]; if (lo > b || hi < a) return false; }
+    return true;
+  }
+  const sheetFilterCount = () => (S.filters.cats.size ? 1 : 0) + (S.filters.minSal ? 1 : 0) + (S.filters.hours !== null ? 1 : 0);
+  function applyFilters() {
+    const feed = $('#feed'); if (!feed) return; let n = 0;
+    $$('.slide[data-id]', feed).forEach(sl => { const ok = matches(byId[sl.dataset.id]); sl.hidden = !ok; if (ok) n++; });
+    $('#noResults').hidden = n > 0;
+    const c = sheetFilterCount(), b = $('#filterBadge'); b.hidden = !c; b.textContent = c;
+    feed.scrollTop = 0;
+  }
+  function noteFilter() {
+    S.filterUsed = true; S.filterChanges++;
+    const f = S.filters;
+    log('filter', { q: f.q, cats: [...f.cats].map(short), minSal: f.minSal, hours: f.hours === null ? null : HOURS_BUCKETS[f.hours][0] });
+  }
+  function filterSheet() {
+    const counts = ALL.reduce((a, v) => (a[v.cat] = (a[v.cat] || 0) + 1, a), {});
+    const cats = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    openSheet(`<div class="sheet-scroll"><div class="sheet-in" style="padding-top:14px">
+        <h1 style="font-size:1.35rem">Filter</h1>
+        <div class="fgroup"><strong>Branche</strong><div class="chip-row">${cats.map(c => `<button class="fchip" data-fcat="${esc(c)}">${esc(short(c))}</button>`).join('')}</div></div>
+        <div class="fgroup"><strong>Salaris per maand (fulltime)</strong><div class="chip-row"><button class="fchip" data-fsal="0">Geen minimum</button>${SAL_STEPS.map(n => `<button class="fchip" data-fsal="${n}">${eur(n)}+</button>`).join('')}</div></div>
+        <div class="fgroup"><strong>Uren per week</strong><div class="chip-row"><button class="fchip" data-fh="">Alle</button>${HOURS_BUCKETS.map((h, i) => `<button class="fchip" data-fh="${i}">${h[0]}</button>`).join('')}</div></div>
+      </div></div>
+      <div class="sheet-actions"><button class="btn btn-ghost" data-fclear>Wis alles</button><button class="btn btn-yellow" data-close>Toon resultaten</button></div>`, 'filter');
+    const sh = $('.sheet', sheetRoot);
+    const sync = () => {
+      $$('[data-fcat]', sh).forEach(b => b.classList.toggle('on', S.filters.cats.has(b.dataset.fcat)));
+      $$('[data-fsal]', sh).forEach(b => b.classList.toggle('on', Number(b.dataset.fsal) === S.filters.minSal));
+      $$('[data-fh]', sh).forEach(b => b.classList.toggle('on', (b.dataset.fh === '' ? null : Number(b.dataset.fh)) === S.filters.hours));
+    };
+    sync();
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return; const f = S.filters;
+      if (b.dataset.fcat !== undefined) f.cats.has(b.dataset.fcat) ? f.cats.delete(b.dataset.fcat) : f.cats.add(b.dataset.fcat);
+      else if (b.dataset.fsal !== undefined) f.minSal = Number(b.dataset.fsal);
+      else if (b.dataset.fh !== undefined) f.hours = b.dataset.fh === '' ? null : Number(b.dataset.fh);
+      else if (b.hasAttribute('data-fclear')) { f.cats.clear(); f.minSal = 0; f.hours = null; }
+      else return;
+      sync(); applyFilters(); noteFilter();
+    });
+  }
+  function clearAllFilters() {
+    const f = S.filters; f.q = ''; f.cats.clear(); f.minSal = 0; f.hours = null; $('#fq').value = ''; applyFilters(); noteFilter();
+  }
+
   function buildFeed() {
     const s = screen('feed');
-    s.innerHTML = `<div class="feed${isCompact() ? ' compact' : ''}" id="feed">
+    const filterBar = isCompact() ? `<div class="filterbar">
+        <label class="fsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="fq" type="search" placeholder="Functie of plaats" autocomplete="off" enterkeyhint="search"></label>
+        <button class="fbtn" id="fBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Filter <span class="badge" id="filterBadge" hidden>0</span></button>
+      </div>
+      <div class="no-results" id="noResults" hidden><strong>Geen vacatures gevonden</strong><p>Pas je zoekopdracht of filters aan.</p><button class="link" data-act="clear-filters">Wis alles</button></div>` : '';
+    s.innerHTML = `<div class="feed${isCompact() ? ' compact' : ''}" id="feed">${filterBar}
       ${S.order.map(id => {
         const v = byId[id];
         if (isCompact()) return `<section class="slide" data-id="${id}"><div class="reveal">${I.bookmark} Bewaren</div><div class="card">${compactInner(v)}</div></section>`;
@@ -384,6 +447,12 @@
         progress: p => { const a = Math.max(0, Math.min(1, p)); reveal.style.opacity = a; stamp.style.opacity = a; }
       });
     });
+    if (isCompact()) {
+      let t; $('#fq').addEventListener('input', e => {
+        S.filters.q = e.target.value.trim(); applyFilters(); clearTimeout(t); t = setTimeout(noteFilter, 700);
+      });
+      $('#fBtn').onclick = filterSheet;
+    }
     const hideCoach = () => { const c = $('#coach'); c && c.classList.add('gone'); };
     feed.addEventListener('scroll', () => { if (feed.scrollTop > 40) hideCoach(); }, { passive: true });
     setTimeout(hideCoach, 9000);
@@ -401,6 +470,7 @@
     if (act === 'details') detailsSheet(b.dataset.id, 'feed');
     else if (act === 'save') (isCompact() && S.saved.includes(b.dataset.id)) ? unsave(b.dataset.id, 'undo') : saveSlide(sl, 'button');
     else if (act === 'undo') unsave(b.dataset.id, 'undo');
+    else if (act === 'clear-filters') clearAllFilters();
     else if (act === 'to-shortlist') show('shortlist');
     else if (act === 'finish') confirmFinish();
   }
@@ -631,7 +701,8 @@
     return {
       pid: S.pid, variant: S.variant, startedAt: new Date(S.t0).toISOString(),
       durationSec: Math.round(((S.tEnd || Date.now()) - S.t0) / 1000), vacanciesAvailable: ALL.length,
-      seen, stoppedEarly: !S.reachedEnd, seenPctOfAvailable: Math.round(100 * seen / ALL.length), estimate: est, estimateError: est - seen, estimateErrorPct: seen ? Math.round(100 * (est - seen) / seen) : null,
+      seen, filterUsed: S.filterUsed, filterChanges: S.filterChanges,
+      stoppedEarly: S.filterUsed ? seen < ALL.length : !S.reachedEnd, seenPctOfAvailable: Math.round(100 * seen / ALL.length), estimate: est, estimateError: est - seen, estimateErrorPct: seen ? Math.round(100 * (est - seen) / seen) : null,
       medianMsPerVacancy: Math.round(median(dwellVals)),
       detailOpens: S.detailOpens,
       saved: feedLike() ? S.saved.length : null,
@@ -645,7 +716,7 @@
       events: S.events
     };
   }
-  const CSV_COLS = ['pid', 'variant', 'startedAt', 'durationSec', 'vacanciesAvailable', 'seen', 'stoppedEarly', 'seenPctOfAvailable', 'estimate', 'estimateError', 'estimateErrorPct', 'medianMsPerVacancy', 'detailOpens', 'saved', 'removedFromShortlist', 'shortlistViews', 'compareViews', 'swipeLeft', 'swipeRight', 'appliedInitial', 'withdrawn', 'applied', 'satisfaction', 'light', 'pressure', 'pleasant', 'comment'];
+  const CSV_COLS = ['pid', 'variant', 'startedAt', 'durationSec', 'vacanciesAvailable', 'seen', 'filterUsed', 'filterChanges', 'stoppedEarly', 'seenPctOfAvailable', 'estimate', 'estimateError', 'estimateErrorPct', 'medianMsPerVacancy', 'detailOpens', 'saved', 'removedFromShortlist', 'shortlistViews', 'compareViews', 'swipeLeft', 'swipeRight', 'appliedInitial', 'withdrawn', 'applied', 'satisfaction', 'light', 'pressure', 'pleasant', 'comment'];
   const toCSV = rows => [CSV_COLS.join(',')].concat(rows.map(r => CSV_COLS.map(c => { const v = r[c] ?? ''; return /[",\n;]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v; }).join(','))).join('\n');
   function download(name, text, type) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove();

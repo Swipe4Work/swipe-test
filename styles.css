@@ -149,15 +149,30 @@ details.mod textarea{width:100%;height:150px;margin-top:10px;font:12px/1.4 ui-mo
 /* ---------- compacte lijst (Funda/AutoScout-stijl) ---------- */
 .feed.compact{scroll-snap-type:none;padding:4px 0 26px}
 .feed.compact .slide{height:auto;scroll-snap-align:none;scroll-snap-stop:normal;padding:5px 14px}
-.feed.compact .slide .card{height:auto;flex-direction:row;min-height:112px;border-radius:22px;box-shadow:var(--shadow);transition:background .25s}
+.feed.compact .slide .card{height:auto;flex-direction:column;border-radius:22px;box-shadow:var(--shadow);transition:background .25s}
 .feed.compact .reveal{inset:5px 14px;border-radius:22px;padding-left:22px}
-.c-thumb{flex:0 0 108px;background-size:cover;background-position:center;background-color:var(--turq)}
-.c-body{flex:1;min-width:0;padding:12px 14px;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.c-body h2{font-size:1rem;line-height:1.15;font-weight:800;padding-right:40px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.c-body .loc{font-size:.76rem}
-.c-body .pill{padding:.25em .7em;font-size:.7rem}
-.feed.compact .save-btn{top:8px;right:8px;width:38px;height:38px;background:var(--beige);box-shadow:none}
-.feed.compact .stamp{top:auto;bottom:8px;right:10px;font-size:.8rem}
+.c-thumb{flex:0 0 auto;height:84px;background-size:cover;background-position:center 35%;background-color:var(--turq)}
+.c-body{padding:11px 16px 13px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.c-body h2{font-size:1.08rem;line-height:1.15;font-weight:800;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.c-body .loc{font-size:.78rem}
+.c-body .pills{margin-top:2px}
+.c-body .pill{padding:.28em .75em;font-size:.72rem}
+.feed.compact .save-btn{top:10px;right:10px;width:38px;height:38px;background:rgba(251,247,240,.96)}
+.feed.compact .stamp{top:12px;left:12px;right:auto;bottom:auto;font-size:.8rem}
+.filterbar{position:sticky;top:-4px;z-index:6;display:flex;gap:8px;padding:6px 14px 8px;background:var(--beige)}
+.fsearch{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--white);border-radius:100vmin;padding:0 14px;box-shadow:var(--shadow)}
+.fsearch input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:.88rem;color:inherit;padding:.75em 0;outline:none}
+.fsearch svg{flex:0 0 auto;opacity:.6}
+.fbtn{display:flex;align-items:center;gap:6px;background:var(--blue);color:var(--white);border-radius:100vmin;padding:0 16px;font-weight:700;font-size:.85rem}
+.fbtn .badge{background:var(--yellow);color:var(--blue)}
+.no-results{margin:14px;padding:28px 20px;background:var(--white);border-radius:22px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.no-results p{font-size:.88rem}
+.sheet.filter::before{content:"";width:44px;height:5px;border-radius:9px;background:rgba(21,21,88,.2);align-self:center;margin:10px 0 0;flex:0 0 auto}
+.fgroup{display:flex;flex-direction:column;gap:10px}
+.fgroup strong{font-size:.95rem}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.fchip{border:1.5px solid var(--blue);border-radius:100vmin;padding:.45em 1em;font-size:.8rem;font-weight:700;transition:.2s}
+.fchip.on{background:var(--blue);color:var(--white)}
 .feed.compact .slide.is-marked .card{background:#FFF1C9}
 .feed.compact .slide.is-marked .save-btn{background:var(--yellow)}
 .feed.compact .slide.is-marked .save-btn svg{fill:currentColor}
