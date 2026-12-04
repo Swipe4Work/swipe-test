@@ -3,14 +3,15 @@
 Prototype om te toetsen of een **feed met bewaarde vacatures** prettiger voelt dan de huidige swipe-flow
 (links "Niet geïnteresseerd" / rechts "Koffie doen" = direct solliciteren).
 
-De app bevat beide varianten, zodat je ze naast elkaar kunt testen:
+De app bevat drie varianten, zodat je ze naast elkaar kunt testen en laten zien:
 
 | Variant | URL | Wat doet de gebruiker? |
 |---|---|---|
 | **Feed** (nieuw) | `?v=feed` | Scrollt door vacatures, veegt interessante kaarten naar rechts = bewaren. Daarna het tabblad *Mijn lijst*: vergelijken (lijst of tabel, salarisbalken), weghalen, en pas dán bewust solliciteren. |
+| **Compact** (nieuw) | `?v=compact` | Funda/AutoScout-achtige lijst: kleine kaarten met alleen afbeelding, functie, salaris, uren en regio; drie à vijf tegelijk in beeld. Vrij scrollen, kaart naar rechts vegen of op het bladwijzer-icoon tikken om te bewaren (de kaart blijft staan, gemarkeerd). Tik op de kaart voor alle details. Verder hetzelfde als Feed (Mijn lijst, vergelijken, solliciteren). |
 | **Swipe** (huidig) | `?v=swipe` | Links = niet interessant, rechts = "Koffie doen" (direct solliciteren). |
 
-Zonder parameter wordt een variant willekeurig (50/50) toegewezen. `?debug` toont welke variant je hebt.
+Zonder parameter wordt een variant willekeurig (1/3 kans per variant) toegewezen. Op het startscherm en het eindscherm kun je zelf wisselen. `?debug` toont welke variant je hebt.
 
 ## Testopzet
 
@@ -27,7 +28,7 @@ Er staat bewust **geen teller of voortgangsbalk** in de app, anders zou je de sc
 Per sessie wordt vastgelegd: variant, echt aantal gezien, schatting + afwijking, duur, mediane tijd per vacature,
 aantal keer details geopend, bewaard / weggehaald / gesolliciteerd / ingetrokken (`appliedInitial`, `withdrawn`, `applied`), weergaves van Mijn lijst en de vergelijking,
 swipes links/rechts, de antwoorden en een tijdlijn van alle acties (`events`).
-"Gezien" = in de feed minstens 350 ms ≥60% in beeld; in de swipe-variant elke vacature waarover een keuze is gemaakt.
+"Gezien" = in feed en compact minstens 350 ms ≥60% in beeld; in de swipe-variant elke vacature waarover een keuze is gemaakt.
 
 ### Resultaten ophalen
 

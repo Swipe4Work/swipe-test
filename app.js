@@ -58,7 +58,10 @@
   /* ---------- state ---------- */
   const params = new URLSearchParams(location.search);
   let variant = params.get('v');
-  if (variant !== 'feed' && variant !== 'swipe') variant = store.sget('variant') || (Math.random() < .5 ? 'feed' : 'swipe');
+  const VARIANTS = ['feed', 'compact', 'swipe'];
+  const VARIANT_LABEL = { feed: 'Feed', compact: 'Compact', swipe: 'Swipe' };
+  if (!VARIANTS.includes(variant)) variant = store.sget('variant');
+  if (!VARIANTS.includes(variant)) variant = VARIANTS[Math.floor(Math.random() * VARIANTS.length)];
   store.sset('variant', variant);
 
   const S = {
@@ -70,7 +73,9 @@
   window.__S = S; // handig bij testen
   const log = (type, data = {}) => S.events.push({ t: S.t0 ? Date.now() - S.t0 : 0, type, ...data });
   const noteApplied = id => { S.applied.add(id); if (!S.appliedAll.includes(id)) S.appliedAll.push(id); };
-  const seenCount = () => S.variant === 'feed' ? S.seen.size : S.decided.length;
+  const feedLike = () => S.variant !== 'swipe';      // feed + compact: scrollen, bewaren, Mijn lijst
+  const isCompact = () => S.variant === 'compact';
+  const seenCount = () => feedLike() ? S.seen.size : S.decided.length;
 
   /* ---------- dom refs ---------- */
   const main = $('#main'), topbar = $('#topbar'), tabs = $('#tabs'), doneBtn = $('#doneBtn'), sheetRoot = $('#sheetRoot'), toastEl = $('#toast');
@@ -86,7 +91,7 @@
     $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'scr-' + name));
     const inTest = ['feed', 'shortlist', 'deck'].includes(name);
     topbar.hidden = name === 'intro';
-    tabs.hidden = !(S.variant === 'feed' && (name === 'feed' || name === 'shortlist'));
+    tabs.hidden = !(feedLike() && (name === 'feed' || name === 'shortlist'));
     $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
     updateDone(inTest);
     if (name === 'feed') resumeDwell(); else pauseDwell();
@@ -183,6 +188,12 @@
     if (sheetOpen() || e.target.matches('input,textarea')) return;
     if (S.view === 'feed') {
       const feed = $('#feed'); if (!feed) return;
+      if (isCompact()) { // vrij scrollen: pijltjes scrollen, → bewaart de bovenste zichtbare vacature
+        if (e.key === 'ArrowDown') { e.preventDefault(); feed.scrollBy({ top: 240, behavior: 'smooth' }); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); feed.scrollBy({ top: -240, behavior: 'smooth' }); }
+        if (e.key === 'ArrowRight') { const top = feed.getBoundingClientRect().top; const sl = $$('.slide[data-id]', feed).find(x => x.getBoundingClientRect().top >= top - 4); sl && saveSlide(sl, 'key'); }
+        return;
+      }
       const i = Math.round(feed.scrollTop / feed.clientHeight), slides = $$('.slide', feed);
       if (e.key === 'ArrowDown') { e.preventDefault(); slides[Math.min(i + 1, slides.length - 1)].scrollIntoView({ behavior: 'smooth' }); }
       if (e.key === 'ArrowUp') { e.preventDefault(); slides[Math.max(i - 1, 0)].scrollIntoView({ behavior: 'smooth' }); }
@@ -202,7 +213,7 @@
     node.style.opacity = '0';
     setTimeout(cb, 300);
   }
-  function makeSwipe(node, { onRight, onLeft, progress, rotate = 0, threshold = 96 }) {
+  function makeSwipe(node, { onRight, onLeft, progress, rotate = 0, threshold = 96, keep = false }) {
     let sx = 0, sy = 0, dx = 0, id = null, lock = null, t0 = 0;
     node.addEventListener('pointerdown', e => {
       if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0) || node.dataset.flying) return;
@@ -228,7 +239,12 @@
       node.classList.remove('dragging');
       node.dataset.dragged = 1; setTimeout(() => delete node.dataset.dragged, 120); // voorkomt dat een sleep als tik telt
       const v = dx / Math.max(1, performance.now() - t0);
-      if (e.type !== 'pointercancel' && ((dx > threshold || (v > .6 && dx > 40)) && onRight)) { flyOut(node, 1, onRight); progress && progress(1); }
+      if (e.type !== 'pointercancel' && ((dx > threshold || (v > .6 && dx > 40)) && onRight)) {
+        if (keep) { // kaart blijft staan: actie uitvoeren en terugveren
+          onRight(); node.style.transition = 'transform .35s cubic-bezier(.17,.84,.44,1)'; node.style.transform = '';
+          progress && progress(0); setTimeout(() => { node.style.transition = ''; }, 360);
+        } else { flyOut(node, 1, onRight); progress && progress(1); }
+      }
       else if (e.type !== 'pointercancel' && ((dx < -threshold || (v < -.6 && dx < -40)) && onLeft)) { flyOut(node, -1, onLeft); progress && progress(-1); }
       else {
         node.style.transition = 'transform .35s cubic-bezier(.17,.84,.44,1)'; node.style.transform = '';
@@ -257,12 +273,12 @@
    * ===================================================== */
   function renderIntro() {
     const s = screen('intro'); s.classList.add('scroll');
-    const feed = S.variant === 'feed';
+    const feed = S.variant === 'feed', compact = isCompact();
     s.innerHTML = `<div class="page">
       <div class="switch-row">
         <img src="logo.svg" class="intro-logo" alt="Swipe4Work">
         <div class="variant-switch" role="group" aria-label="Testversie"><span class="kicker">Versie</span>
-          <div class="seg"><button data-variant="feed" class="${feed ? 'on' : ''}">Feed</button><button data-variant="swipe" class="${feed ? '' : 'on'}">Swipe</button></div></div>
+          <div class="seg">${VARIANTS.map(v => `<button data-variant="${v}" class="${S.variant === v ? 'on' : ''}">${VARIANT_LABEL[v]}</button>`).join('')}</div></div>
       </div>
       <div>
         <span class="kicker">Gebruikerstest</span>
@@ -270,7 +286,11 @@
       </div>
       <p>Je krijgt zo een reeks echte vacatures te zien. Er wordt niets écht verstuurd: dit is een test van een nieuw idee.</p>
       <ul class="steps">
-        ${feed ? `
+        ${compact ? `
+        <li><span class="ico">👆</span><span><b>Scroll door de lijst.</b> Je ziet in één oogopslag de functie, het salaris, de uren en de regio. Niet interessant? Dan scroll je gewoon verder.</span></li>
+        <li><span class="ico">👉</span><span><b>Lijkt er één leuk?</b> Veeg de kaart naar rechts (of tik op het bladwijzer-icoon) om hem te bewaren.</span></li>
+        <li><span class="ico">📄</span><span>Wil je meer weten? Tik op de kaart voor alle details.</span></li>
+        <li><span class="ico">📋</span><span>In <b>Mijn lijst</b> vergelijk je de vacatures die je bewaard hebt en solliciteer je pas als je het zeker weet.</span></li>` : feed ? `
         <li><span class="ico">👆</span><span><b>Scroll door de vacatures</b> zoals je door een feed scrolt. Niet interessant? Dan scroll je gewoon verder.</span></li>
         <li><span class="ico">👉</span><span><b>Lijkt er één leuk?</b> Veeg de kaart naar rechts (of tik op het bladwijzer-icoon) om hem te bewaren.</span></li>
         <li><span class="ico">📋</span><span>In <b>Mijn lijst</b> vergelijk je de vacatures die je bewaard hebt en solliciteer je pas als je het zeker weet.</span></li>` : `
@@ -298,7 +318,7 @@
     S.t0 = Date.now();
     S.order = shuffled(ALL, Math.floor(Math.random() * 1e9)).map(v => v.id);
     log('start', { variant: S.variant });
-    if (S.variant === 'feed') { buildFeed(); show('feed'); } else { buildDeck(); show('deck'); }
+    if (feedLike()) { buildFeed(); show('feed'); } else { buildDeck(); show('deck'); }
   }
 
   /* =====================================================
@@ -319,11 +339,18 @@
   const pauseDwell = () => Object.keys(dwellStart).forEach(endDwell);
   const resumeDwell = () => visible.forEach(startDwell);
 
+  function compactInner(v) {
+    return `<div class="c-thumb" style="background-image:url(img/${v.img})"></div>
+      <div class="c-body"><h2>${esc(v.title)}</h2><p class="loc">${I.pin}${esc(v.loc)}</p>
+        <div class="pills"><span class="pill pill-salary">${esc(v.salary.replace(' (fulltime)', ''))}</span><span class="pill">${esc(v.hours)}</span></div></div>
+      <button class="save-btn" data-act="save" data-id="${v.id}" aria-label="Bewaar vacature">${I.bookmark}</button><span class="stamp stamp-yes">Bewaard</span>`;
+  }
   function buildFeed() {
     const s = screen('feed');
-    s.innerHTML = `<div class="feed" id="feed">
+    s.innerHTML = `<div class="feed${isCompact() ? ' compact' : ''}" id="feed">
       ${S.order.map(id => {
         const v = byId[id];
+        if (isCompact()) return `<section class="slide" data-id="${id}"><div class="reveal">${I.bookmark} Bewaren</div><div class="card">${compactInner(v)}</div></section>`;
         return `<section class="slide" data-id="${id}">
           <div class="reveal">${I.bookmark} Bewaren</div>
           <div class="card">
@@ -353,7 +380,7 @@
       io.observe(sl);
       const card = $('.card', sl), reveal = $('.reveal', sl), stamp = $('.stamp', sl);
       makeSwipe(card, {
-        rotate: .03, onRight: () => saveSlide(sl, 'swipe'),
+        rotate: isCompact() ? 0 : .03, keep: isCompact(), onRight: () => saveSlide(sl, 'swipe'),
         progress: p => { const a = Math.max(0, Math.min(1, p)); reveal.style.opacity = a; stamp.style.opacity = a; }
       });
     });
@@ -372,7 +399,7 @@
     }
     const act = b.dataset.act, sl = b.closest('.slide');
     if (act === 'details') detailsSheet(b.dataset.id, 'feed');
-    else if (act === 'save') saveSlide(sl, 'button');
+    else if (act === 'save') (isCompact() && S.saved.includes(b.dataset.id)) ? unsave(b.dataset.id, 'undo') : saveSlide(sl, 'button');
     else if (act === 'undo') unsave(b.dataset.id, 'undo');
     else if (act === 'to-shortlist') show('shortlist');
     else if (act === 'finish') confirmFinish();
@@ -385,6 +412,7 @@
   function saveSlide(slide, via) {
     const id = slide.dataset.id; if (!id || S.saved.includes(id)) return;
     S.saved.push(id); log('save', { id, via }); updateTab(); vibrate(12);
+    if (isCompact()) { slide.classList.add('is-marked'); return; } // blijft op zijn plek staan, gemarkeerd
     const next = slide.nextElementSibling;
     const done = () => { slide.classList.add('is-saved'); next && next.scrollIntoView({ behavior: 'smooth' }); };
     via === 'swipe' ? done() : flyOut($('.card', slide), 1, done);
@@ -395,14 +423,14 @@
     log(via === 'remove' ? 'remove' : 'unsave', { id }); updateTab();
     const sl = $(`.slide[data-id="${id}"]`);
     if (sl) {
-      sl.classList.remove('is-saved');
+      sl.classList.remove('is-saved', 'is-marked');
       const c = $('.card', sl); c.style.cssText = ''; delete c.dataset.flying;
       $('.reveal', sl).style.opacity = 0; $('.stamp', sl).style.opacity = 0;
     }
   }
   function resave(id) {
     const sl = $(`.slide[data-id="${id}"]`); if (!sl || S.saved.includes(id)) return;
-    S.saved.push(id); log('resave', { id }); updateTab(); sl.classList.add('is-saved'); if (S.view === 'shortlist') renderShortlist();
+    S.saved.push(id); log('resave', { id }); updateTab(); sl.classList.add(isCompact() ? 'is-marked' : 'is-saved'); if (S.view === 'shortlist') renderShortlist();
   }
 
   /* ---------- shortlist ---------- */
@@ -558,7 +586,7 @@
       <div><span class="kicker">Jouw resultaat</span><h1 style="margin-top:8px">${all.length ? 'Zo ging het' : 'Je hebt niet gesolliciteerd'}</h1></div>
       <div class="result-box">
         <span class="big">${n}</span>
-        <p style="font-weight:700">${n === 1 ? 'sollicitatie' : 'sollicitaties'}${S.variant === 'feed' ? ` · ${S.saved.length} vacature${S.saved.length === 1 ? '' : 's'} bewaard` : ''}</p>
+        <p style="font-weight:700">${n === 1 ? 'sollicitatie' : 'sollicitaties'}${feedLike() ? ` · ${S.saved.length} vacature${S.saved.length === 1 ? '' : 's'} bewaard` : ''}</p>
         ${all.length ? `<p class="fine">Toch liever niet? Je kunt een sollicitatie hier nog intrekken.</p>
         <ul class="applied-list">${all.map(v => { const on = S.applied.has(v.id); return `<li class="${on ? '' : 'off'}"><div><b>${esc(v.title)}</b><span>${esc(v.loc)} · ${esc(v.salary)}</span></div>
           <button class="btn btn-small ${on ? 'btn-ghost' : ''}" data-withdraw="${v.id}">${on ? 'Intrekken' : 'Toch solliciteren'}</button></li>`; }).join('')}</ul>` : '<p class="fine">Je hebt op geen enkele vacature gesolliciteerd.</p>'}
@@ -599,15 +627,15 @@
 
   function buildResult(a) {
     const seen = seenCount(), est = Number(a.estimate);
-    const dwellVals = S.variant === 'feed' ? Object.values(S.dwell) : S.decided.map(d => d.ms);
+    const dwellVals = feedLike() ? Object.values(S.dwell) : S.decided.map(d => d.ms);
     return {
       pid: S.pid, variant: S.variant, startedAt: new Date(S.t0).toISOString(),
       durationSec: Math.round(((S.tEnd || Date.now()) - S.t0) / 1000), vacanciesAvailable: ALL.length,
       seen, stoppedEarly: !S.reachedEnd, seenPctOfAvailable: Math.round(100 * seen / ALL.length), estimate: est, estimateError: est - seen, estimateErrorPct: seen ? Math.round(100 * (est - seen) / seen) : null,
       medianMsPerVacancy: Math.round(median(dwellVals)),
       detailOpens: S.detailOpens,
-      saved: S.variant === 'feed' ? S.saved.length : null,
-      removedFromShortlist: S.variant === 'feed' ? S.removedCount : null,
+      saved: feedLike() ? S.saved.length : null,
+      removedFromShortlist: feedLike() ? S.removedCount : null,
       shortlistViews: S.shortlistViews, compareViews: S.compareViews,
       swipeLeft: S.variant === 'swipe' ? S.decided.filter(d => d.dir === 'l').length : null,
       swipeRight: S.variant === 'swipe' ? S.decided.filter(d => d.dir === 'r').length : null,
@@ -632,7 +660,7 @@
   function renderThanks(r, all) {
     const s = screen('thanks'); s.classList.add('scroll');
     const json = JSON.stringify(r, null, 2);
-    const other = S.variant === 'feed' ? 'swipe' : 'feed';
+    const others = VARIANTS.filter(x => x !== S.variant);
     s.innerHTML = `<div class="page">
       <div><span class="kicker">Dankjewel!</span><h1 style="margin-top:8px">Je antwoorden zijn opgeslagen</h1></div>
       <p>Even ter vergelijking: je schatte dat je er <b>${r.estimate}</b> had gezien.</p>
@@ -650,14 +678,14 @@
           <button class="btn btn-small btn-ghost" id="cpJson" type="button">Kopieer</button>
         </div></details>
       <div class="spacer"></div>
-      <button class="btn btn-block btn-yellow" id="otherBtn">Probeer ook de ${other === 'feed' ? 'feed' : 'swipe'}-versie</button>
+      ${others.map(o => `<button class="btn btn-block btn-yellow" data-other="${o}">Probeer ook de versie “${VARIANT_LABEL[o]}”</button>`).join('')}
       <button class="btn btn-block btn-ghost" id="againBtn">Nieuwe sessie starten</button>
     </div>`;
     show('thanks'); topbar.hidden = false; s.scrollTop = 0;
     $('#dlJson').onclick = () => download(`swipe4work-${r.variant}-${r.pid}.json`, json, 'application/json');
     $('#dlCsv').onclick = () => download('swipe4work-resultaten.csv', toCSV(all), 'text/csv');
     $('#cpJson').onclick = () => { $('#jsonBox').select(); try { document.execCommand('copy'); toast('Gekopieerd'); } catch (e) {} };
-    $('#otherBtn').onclick = () => { store.sset('variant', other); location.href = location.pathname + '?v=' + other + (params.has('debug') ? '&debug' : ''); };
+    $$('[data-other]').forEach(b => b.onclick = () => { store.sset('variant', b.dataset.other); location.href = location.pathname + '?v=' + b.dataset.other + (params.has('debug') ? '&debug' : ''); });
     $('#againBtn').onclick = () => { try { sessionStorage.removeItem('variant'); } catch (e) {} if (params.get('v')) location.reload(); else location.href = location.pathname; };
   }
 
